@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-SKINS = {"aeon": ("skin.aeonmq9.piers.mod", "1.4.5", "1.4.5+hades.3", "aeon-mq9.patch")}
+SKINS = {"aeon": ("skin.aeonmq9.piers.mod", "1.4.5", "1.4.5+hades.5", "aeon-mq9.patch")}
 
 def package(variant, archive, out):
     aid, original, version, patch = SKINS[variant]
@@ -52,6 +52,13 @@ def package(variant, archive, out):
         menu = HERE / "patches" / f"{variant}-menu.patch"
         subprocess.run(["git", "apply", "--check", str(menu)], cwd=root, check=True)
         subprocess.run(["git", "apply", str(menu)], cwd=root, check=True)
+        fix = HERE / "patches" / f"{variant}-menu-fix.patch"
+        subprocess.run(["git", "apply", "--check", str(fix)], cwd=root, check=True)
+        subprocess.run(["git", "apply", str(fix)], cwd=root, check=True)
+        if variant == "aeon":
+            modern = HERE / "patches" / "aeon-dependencies.patch"
+            subprocess.run(["git", "apply", "--check", str(modern)], cwd=root, check=True)
+            subprocess.run(["git", "apply", str(modern)], cwd=root, check=True)
         addon = ET.parse(root / "addon.xml").getroot()
         if (addon.get("id"), addon.get("version")) != (aid, version):
             raise ValueError("Unexpected addon metadata after patch")
@@ -65,6 +72,58 @@ def package(variant, archive, out):
     with zipfile.ZipFile(target) as z:
         if z.testzip() is not None:
             raise ValueError("Damaged output ZIP")
+    return target
+
+def repository(packages, out, base_url):
+    url = urlparse(base_url)
+    if url.scheme not in ("http", "https") or not url.netloc or url.query or url.fragment or url.username or url.password:
+        raise ValueError("Use an actual HTTP(S) base URL accessible from Kodi, without credentials.")
+    base_url = base_url.rstrip("/") + "/"
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError("Repository output must be empty")
+    out.mkdir(parents=True, exist_ok=True)
+    addons = ET.Element("addons")
+    seen = set()
+    for path in packages:
+        with zipfile.ZipFile(path) as z:
+            manifests = [n for n in z.namelist() if len(PurePosixPath(n).parts) == 2 and n.endswith("/addon.xml")]
+            if len(manifests) != 1:
+                raise ValueError(f"Invalid add-on ZIP: {path}")
+            addon = ET.fromstring(z.read(manifests[0]))
+            aid, version = addon.get("id", ""), addon.get("version", "")
+            if not re.fullmatch(r"[a-zA-Z0-9._-]+", aid) or not re.fullmatch(r"[a-zA-Z0-9.+~_-]+", version) or aid in seen:
+                raise ValueError("Invalid or duplicate addon id/version")
+            if PurePosixPath(manifests[0]).parts[0] != aid:
+                raise ValueError(f"Wrong ZIP folder: {path}")
+            if not any((aid, version) == (s[0], s[2]) for s in SKINS.values()):
+                raise ValueError(f"Unknown patched skin: {aid} {version}")
+            seen.add(aid)
+            addons.append(addon)
+        dest = out / aid
+        dest.mkdir()
+        # Kodi repository archive filename must exactly match addon.xml version.
+        shutil.copyfile(path, dest / f"{aid}-{version}.zip")
+        # MD5 sidecar is generated for Kodi repository compatibility.
+    aid, version = "repository.hades", "1.0.0"
+    repo = ET.Element("addon", {"id": aid, "name": "Hades Repository", "version": version, "provider-name": "Hades community adaptation"})
+    ext = ET.SubElement(repo, "extension", {"point": "xbmc.addon.repository", "name": "Hades Repository"})
+    directory = ET.SubElement(ext, "dir")
+    ET.SubElement(directory, "info", {"compressed": "false"}).text = base_url + "addons.xml"
+    ET.SubElement(directory, "checksum").text = base_url + "addons.xml.md5"
+    ET.SubElement(directory, "datadir", {"zip": "true"}).text = base_url
+    meta = ET.SubElement(repo, "extension", {"point": "xbmc.addon.metadata"})
+    ET.SubElement(meta, "summary", {"lang": "en_GB"}).text = "Personal Hades skin repository"
+    ET.SubElement(meta, "platform").text = "all"
+    repo_xml = ET.tostring(repo, encoding="utf-8", xml_declaration=True)
+    folder = out / aid
+    folder.mkdir()
+    target = folder / f"{aid}-{version}.zip"
+    with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{aid}/addon.xml", repo_xml)
+    addons.append(repo)
+    xml = ET.tostring(addons, encoding="utf-8", xml_declaration=True)
+    (out / "addons.xml").write_bytes(xml)
+    (out / "addons.xml.md5").write_text(hashlib.md5(xml).hexdigest(), encoding="ascii")
     return target
 
 def main():
