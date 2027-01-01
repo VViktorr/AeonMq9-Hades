@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-SKINS = {"aeon": ("skin.aeonmq9.piers.mod", "1.4.5", "1.4.5+hades.2", "aeon-mq9.patch")}
+SKINS = {"aeon": ("skin.aeonmq9.piers.mod", "1.4.5", "1.4.5+hades.3", "aeon-mq9.patch")}
 
 def package(variant, archive, out):
     aid, original, version, patch = SKINS[variant]
@@ -49,6 +49,9 @@ def package(variant, archive, out):
             compat = HERE / "patches" / f"arctic-{variant}-skininfo.patch"
             subprocess.run(["git", "apply", "--check", str(compat)], cwd=root, check=True)
             subprocess.run(["git", "apply", str(compat)], cwd=root, check=True)
+        menu = HERE / "patches" / f"{variant}-menu.patch"
+        subprocess.run(["git", "apply", "--check", str(menu)], cwd=root, check=True)
+        subprocess.run(["git", "apply", str(menu)], cwd=root, check=True)
         addon = ET.parse(root / "addon.xml").getroot()
         if (addon.get("id"), addon.get("version")) != (aid, version):
             raise ValueError("Unexpected addon metadata after patch")
