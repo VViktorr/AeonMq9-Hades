@@ -2,6 +2,16 @@
 
 Adaptation for LibreELEC Hades / Kodi 22 (Piers), based on the original Aeon MQ9 Piers Mod 1.4.5 by MarcosQui and other upstream contributors.
 
+## Version 1.4.5+hades.6 — Full Setup 1.0.0
+
+A private installable program ZIP embeds the skin plus all 29 required addon packages. Kodi first installs the setup program (only xbmc.python required), then the user launches it from Program addons and confirms. It verifies the real Pillow and system manifests, checks dependencies and SHA-256, preserves newer versions, stages missing/outdated user addons with previous directories backed up, and enables the set through Kodi's JSON-RPC after a restart. Select the skin normally from Interface settings after success. No changes to the Hades image, native controller mappings or direct database changes. If an automatic restart continuation does not run, launch the program again.
+
+Public dependency-only setup: https://github.com/VViktorr/Hades-Repository- (Repository 1.3.7). The full package's source is included here, but the original third-party skin assets are not mirrored. To build the full setup from an authorized .5 skin and checked repository packages:
+
+    python aeon-setup/build_setup.py --online /path/to/Hades-Repository-/online --out dist --skin /path/to/skin.aeonmq9.piers.mod-1.4.5+hades.5.zip
+
+The .6 manifest only advances the skin version; skin artwork, OSD and functional dependencies remain identical to .5.
+
 ## Version 1.4.5+hades.5
 - One native right-hand Hades icon, using the existing Aeon OSD template.
 - Hades functions in the active skin's standard selection dialog, via Hades Native OSD 1.2.1.
